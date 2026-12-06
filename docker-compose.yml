@@ -3,7 +3,7 @@ services:
     image: ollama/ollama:latest
     container_name: sentinel-ollama
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama-data:/root/.ollama
     restart: unless-stopped
@@ -28,7 +28,7 @@ services:
       dockerfile: Dockerfile
     container_name: sentinel-backend
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ~/.aws:/home/sentinel/.aws:ro
       - sentinel-data:/home/sentinel/.cloud-sentinel

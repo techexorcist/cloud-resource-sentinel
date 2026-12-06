@@ -26,6 +26,7 @@ COPY --from=build /app/target/*.jar app.jar
 RUN chown sentinel:sentinel app.jar
 
 USER sentinel
+ENV SERVER_ADDRESS=0.0.0.0
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
