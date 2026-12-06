@@ -191,4 +191,51 @@ class ReadOnlyInterceptorTest {
         assertTrue(ReadOnlyInterceptor.isReadOnly(operation),
                 "Should allow read-only operation: " + operation);
     }
+
+    @Test
+    void blocksCallsWithoutAnOperationName() {
+        var interceptor = new ReadOnlyInterceptor();
+        var context = org.mockito.Mockito.mock(
+                software.amazon.awssdk.core.interceptor.Context.BeforeExecution.class);
+        var attributes = new software.amazon.awssdk.core.interceptor.ExecutionAttributes();
+
+        assertThrows(SecurityException.class, () -> interceptor.beforeExecution(context, attributes));
+    }
+
+    /** Real generated clients: reads reach the (unreachable) network, mutations never leave the guard. */
+    @Test
+    void realClientsCarryOperationNamesAndMutationsAreBlocked() {
+        var creds = software.amazon.awssdk.auth.credentials.StaticCredentialsProvider.create(
+                software.amazon.awssdk.auth.credentials.AwsBasicCredentials.create("test", "test"));
+        var unreachable = java.net.URI.create("http://127.0.0.1:1");
+        var region = software.amazon.awssdk.regions.Region.US_EAST_1;
+
+        try (var ec2 = ReadOnlyAwsClientFactory.build(
+                     software.amazon.awssdk.services.ec2.Ec2Client.builder().endpointOverride(unreachable), creds, region);
+             var s3 = ReadOnlyAwsClientFactory.build(
+                     software.amazon.awssdk.services.s3.S3Client.builder().endpointOverride(unreachable), creds, region);
+             var sts = ReadOnlyAwsClientFactory.build(
+                     software.amazon.awssdk.services.sts.StsClient.builder().endpointOverride(unreachable), creds, region)) {
+
+            assertFalse(blockedByGuard(ec2::describeRegions));
+            assertFalse(blockedByGuard(s3::listBuckets));
+            assertFalse(blockedByGuard(sts::getCallerIdentity));
+
+            assertTrue(blockedByGuard(() -> ec2.terminateInstances(b -> b.instanceIds("i-0123456789abcdef0"))));
+            assertTrue(blockedByGuard(() -> s3.deleteBucket(b -> b.bucket("example-bucket"))));
+        }
+    }
+
+    /** Runs a call that cannot succeed and reports whether the read-only guard was what stopped it. */
+    private static boolean blockedByGuard(Runnable call) {
+        try {
+            call.run();
+        } catch (RuntimeException e) {
+            for (Throwable t = e; t != null; t = t.getCause()) {
+                if (t instanceof SecurityException) return true;
+            }
+            return false;
+        }
+        throw new AssertionError("call unexpectedly succeeded");
+    }
 }

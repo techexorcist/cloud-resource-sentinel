@@ -63,8 +63,8 @@ public final class ReadOnlyInterceptor implements ExecutionInterceptor {
      * or an explicitly allowed exact name (e.g., {@code GetCallerIdentity}, {@code AssumeRole}),
      * the call proceeds normally. All other operations are blocked with a {@link SecurityException}.</p>
      *
-     * <p>If the operation name cannot be determined (null), the call is allowed through as it
-     * typically represents SDK-internal bookkeeping rather than an actual API request.</p>
+     * <p>If the operation name cannot be determined (null), the call is blocked: it cannot be
+     * verified as read-only.</p>
      *
      * @param context    the before-execution context containing the SDK request
      * @param attributes the execution attributes including the operation name
@@ -77,10 +77,10 @@ public final class ReadOnlyInterceptor implements ExecutionInterceptor {
                 .orElse(null);
 
         if (operationName == null) {
-            // Cannot determine operation — allow (SDK internal calls like auth handshake).
-            // Log at debug level for auditability.
-            log.debug("AWS SDK call with null operation name — allowing (assumed SDK-internal)");
-            return;
+            log.error("BLOCKED AWS API call with no operation name. Cloud Resource Sentinel is read-only.");
+            throw new SecurityException(
+                    "BLOCKED: Cloud Resource Sentinel is read-only. "
+                    + "An AWS call without an operation name cannot be verified as read-only.");
         }
 
         if (isReadOnly(operationName)) {
