@@ -105,7 +105,8 @@
         "iam:ListRoles",
         "iam:ListMFADevices",
         "iam:ListAccessKeys",
-        "iam:GetAccessKeyLastUsed"
+        "iam:GetAccessKeyLastUsed",
+        "iam:GetLoginProfile"
       ],
       "Resource": "*"
     },
@@ -126,6 +127,7 @@
         "shield:DescribeSubscription",
         "shield:ListProtections",
         "cloudtrail:DescribeTrails",
+        "cloudtrail:ListTrails",
         "cloudtrail:GetTrailStatus"
       ],
       "Resource": "*"

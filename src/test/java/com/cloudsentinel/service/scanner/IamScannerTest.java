@@ -123,4 +123,58 @@ class IamScannerTest {
             assertEquals("Unused - Inactive > 90 Days", dto.getRecommendation());
         }
     }
+
+    private List<ResourceDto> scanSingleUser(IamClient mockIam, User user) {
+        var usersPaginator = mock(ListUsersIterable.class);
+        when(mockIam.listUsersPaginator()).thenReturn(usersPaginator);
+        when(usersPaginator.users()).thenReturn(() -> List.of(user).iterator());
+        var rolesPaginator = mock(ListRolesIterable.class);
+        when(mockIam.listRolesPaginator()).thenReturn(rolesPaginator);
+        when(rolesPaginator.roles()).thenReturn(() -> List.<software.amazon.awssdk.services.iam.model.Role>of().iterator());
+        when(mockIam.listMFADevices(any(ListMfaDevicesRequest.class)))
+                .thenReturn(ListMfaDevicesResponse.builder().mfaDevices(List.of()).build());
+        return new IamScanner(engine).scan(null, "us-east-1");
+    }
+
+    @Test
+    void scan_programmaticUserWithoutConsolePassword_isNotAskedForMfa() {
+        try (var factory = mockStatic(ReadOnlyAwsClientFactory.class)) {
+            var mockIam = mock(IamClient.class);
+            factory.when(() -> ReadOnlyAwsClientFactory.build(any(), any(), any())).thenReturn(mockIam);
+
+            User user = User.builder().userId("AIDACI").userName("ci-deployer")
+                    .createDate(Instant.now().minus(400, ChronoUnit.DAYS)).build();
+            AccessKeyMetadata key = AccessKeyMetadata.builder().accessKeyId("AKIAEXAMPLE").status("Active")
+                    .createDate(Instant.now().minus(400, ChronoUnit.DAYS)).build();
+            when(mockIam.listAccessKeys(any(ListAccessKeysRequest.class)))
+                    .thenReturn(ListAccessKeysResponse.builder().accessKeyMetadata(key).build());
+            when(mockIam.getAccessKeyLastUsed(any(GetAccessKeyLastUsedRequest.class)))
+                    .thenReturn(GetAccessKeyLastUsedResponse.builder()
+                            .accessKeyLastUsed(b -> b.lastUsedDate(Instant.now().minus(1, ChronoUnit.DAYS))).build());
+            when(mockIam.getLoginProfile(any(software.amazon.awssdk.services.iam.model.GetLoginProfileRequest.class)))
+                    .thenThrow(software.amazon.awssdk.services.iam.model.NoSuchEntityException.builder().message("no login profile").build());
+
+            ResourceDto dto = scanSingleUser(mockIam, user).getFirst();
+
+            assertEquals("Active", dto.getRecommendation());
+            assertEquals("secured", dto.getState());
+        }
+    }
+
+    @Test
+    void scan_newUserWhoHasNeverSignedIn_isNotUnused() {
+        try (var factory = mockStatic(ReadOnlyAwsClientFactory.class)) {
+            var mockIam = mock(IamClient.class);
+            factory.when(() -> ReadOnlyAwsClientFactory.build(any(), any(), any())).thenReturn(mockIam);
+
+            User user = User.builder().userId("AIDANEW").userName("new-hire")
+                    .createDate(Instant.now().minus(3, ChronoUnit.DAYS)).build();
+            when(mockIam.listAccessKeys(any(ListAccessKeysRequest.class)))
+                    .thenReturn(ListAccessKeysResponse.builder().accessKeyMetadata(List.of()).build());
+
+            ResourceDto dto = scanSingleUser(mockIam, user).getFirst();
+
+            assertEquals("Enable MFA - User Lacks Multi-Factor Authentication", dto.getRecommendation());
+        }
+    }
 }

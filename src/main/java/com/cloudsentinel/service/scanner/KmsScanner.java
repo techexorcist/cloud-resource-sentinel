@@ -95,17 +95,24 @@ public class KmsScanner implements ResourceScanner {
             return null;
         }
 
-        boolean rotationEnabled = false;
-        try {
-            rotationEnabled = kms.getKeyRotationStatus((GetKeyRotationStatusRequest) GetKeyRotationStatusRequest.builder().keyId(key.keyId()).build()).keyRotationEnabled();
-        } catch (Exception e) {
-            log.debug("Cannot check rotation for key {}: {}", key.keyId(), e.getMessage());
+        // Automatic rotation only exists for symmetric keys with KMS-generated material.
+        boolean rotatable = (metadata.keySpec() == null || "SYMMETRIC_DEFAULT".equals(metadata.keySpecAsString()))
+                && (metadata.origin() == null || "AWS_KMS".equals(metadata.originAsString()));
+        Boolean rotationEnabled = null;
+        if (rotatable) {
+            try {
+                rotationEnabled = kms.getKeyRotationStatus((GetKeyRotationStatusRequest) GetKeyRotationStatusRequest.builder().keyId(key.keyId()).build()).keyRotationEnabled();
+            } catch (Exception e) {
+                log.debug("Cannot check rotation for key {}: {}", key.keyId(), e.getMessage());
+            }
         }
+        String rotationInfo = rotationEnabled == null ? (rotatable ? "unknown" : "n/a")
+                : rotationEnabled ? "enabled" : "disabled";
 
         String keyState = metadata.keyStateAsString();
         String recommendation = engine.getKmsRecommendation(rotationEnabled, keyState);
         double cost = "Enabled".equalsIgnoreCase(keyState) ? pricingService.getKmsKeyPrice(region) : 0.0;
-        String description = String.format("%s / Rotation: %s", metadata.keySpec() != null ? metadata.keySpecAsString() : "SYMMETRIC_DEFAULT", rotationEnabled ? "enabled" : "disabled");
+        String description = String.format("%s / Rotation: %s", metadata.keySpec() != null ? metadata.keySpecAsString() : "SYMMETRIC_DEFAULT", rotationInfo);
         var dto = new ResourceDto();
         dto.setRegion(region);
         dto.setResourceType("KMS");

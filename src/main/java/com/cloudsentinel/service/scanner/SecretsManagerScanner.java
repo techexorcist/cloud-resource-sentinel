@@ -17,8 +17,6 @@ import org.springframework.stereotype.Component;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.secretsmanager.SecretsManagerClient;
-import software.amazon.awssdk.services.secretsmanager.model.DescribeSecretRequest;
-import software.amazon.awssdk.services.secretsmanager.model.DescribeSecretResponse;
 import software.amazon.awssdk.services.secretsmanager.model.ListSecretsResponse;
 import software.amazon.awssdk.services.secretsmanager.model.SecretListEntry;
 
@@ -53,7 +51,7 @@ public class SecretsManagerScanner implements ResourceScanner {
     /**
      * Scans Secrets Manager secrets in the given region.
      *
-     * <p>Calls {@code listSecretsPaginator} and {@code describeSecret} per secret.
+     * <p>Calls {@code listSecretsPaginator}; the list entries carry rotation and access dates.
      * Errors on individual secrets are logged and skipped.</p>
      *
      * @param creds AWS credentials provider
@@ -89,10 +87,10 @@ public class SecretsManagerScanner implements ResourceScanner {
      * values (config, URLs) are stored as secrets. Cost is the fixed per-secret monthly rate.</p>
      */
     private ResourceDto buildDto(SecretsManagerClient sm, SecretListEntry secret, String region) {
-        DescribeSecretResponse detail = sm.describeSecret((DescribeSecretRequest) DescribeSecretRequest.builder().secretId(secret.arn()).build());
-        boolean rotationEnabled = Boolean.TRUE.equals(detail.rotationEnabled());
-        Instant lastAccessed = detail.lastAccessedDate();
-        int daysSinceAccessed = lastAccessed != null ? (int) Duration.between(lastAccessed, Instant.now()).toDays() : 365;
+        boolean rotationEnabled = Boolean.TRUE.equals(secret.rotationEnabled());
+        Instant lastAccessed = secret.lastAccessedDate();
+        Instant reference = lastAccessed != null ? lastAccessed : secret.createdDate();
+        int daysSinceAccessed = reference != null ? (int) Duration.between(reference, Instant.now()).toDays() : 365;
         boolean looksNonSensitive = NON_SENSITIVE_PATTERN.matcher(secret.name()).find();
         String recommendation = this.engine.getSecretRecommendation(daysSinceAccessed, rotationEnabled, looksNonSensitive);
         double cost = this.pricingService.getSecretPrice(region);
@@ -108,8 +106,8 @@ public class SecretsManagerScanner implements ResourceScanner {
         dto.setState(daysSinceAccessed > 90 ? "unused" : "active");
         dto.setMonthlyCostUsd(cost);
         dto.setRecommendation(recommendation);
-        if (detail.createdDate() != null) {
-            dto.setCreatedDate(detail.createdDate().toString());
+        if (secret.createdDate() != null) {
+            dto.setCreatedDate(secret.createdDate().toString());
         }
 
         return dto;

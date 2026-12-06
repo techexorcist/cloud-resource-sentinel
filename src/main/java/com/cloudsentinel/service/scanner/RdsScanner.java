@@ -80,8 +80,11 @@ public class RdsScanner implements ResourceScanner {
         String instanceClass = db.dbInstanceClass();
         String state = db.dbInstanceStatus();
         String engineName = db.engine();
-        double cpu = Ec2Scanner.getCpuUtilization(cw, "AWS/RDS", "DBInstanceIdentifier", dbId);
-        double cost = pricingService.getRdsPrice(instanceClass, engineName, region);
+        boolean stopped = "stopped".equalsIgnoreCase(state) || "stopping".equalsIgnoreCase(state);
+        double cpu = stopped ? 0.0 : Ec2Scanner.getCpuUtilization(cw, "AWS/RDS", "DBInstanceIdentifier", dbId);
+        // Instance hours only: a stopped instance is billed for storage, a Multi-AZ one for two instances.
+        double cost = stopped ? 0.0
+                : pricingService.getRdsPrice(instanceClass, engineName, region) * (Boolean.TRUE.equals(db.multiAZ()) ? 2 : 1);
         String recommendation = engine.getRecommendation(cpu, state);
         var dto = new ResourceDto();
         dto.setRegion(region);

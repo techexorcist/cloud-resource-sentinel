@@ -20,7 +20,9 @@ import software.amazon.awssdk.services.iam.model.AccessKeyMetadata;
 import software.amazon.awssdk.services.iam.model.GetAccessKeyLastUsedRequest;
 import software.amazon.awssdk.services.iam.model.GetAccessKeyLastUsedResponse;
 import software.amazon.awssdk.services.iam.model.ListAccessKeysRequest;
+import software.amazon.awssdk.services.iam.model.GetLoginProfileRequest;
 import software.amazon.awssdk.services.iam.model.ListMfaDevicesRequest;
+import software.amazon.awssdk.services.iam.model.NoSuchEntityException;
 import software.amazon.awssdk.services.iam.model.Role;
 import software.amazon.awssdk.services.iam.model.User;
 
@@ -106,31 +108,39 @@ public class IamScanner implements ResourceScanner {
      */
     private ResourceDto buildUserDto(IamClient iam, User user) {
         boolean mfaEnabled = !iam.listMFADevices((ListMfaDevicesRequest) ListMfaDevicesRequest.builder().userName(user.userName()).build()).mfaDevices().isEmpty();
-        int daysSinceLogin = user.passwordLastUsed() != null ? (int) Duration.between(user.passwordLastUsed(), Instant.now()).toDays() : 365;
         List<AccessKeyMetadata> keys = iam.listAccessKeys((ListAccessKeysRequest) ListAccessKeysRequest.builder().userName(user.userName()).build()).accessKeyMetadata();
         int activeKeys = (int) keys.stream().filter(k -> "Active".equals(k.statusAsString())).count();
-        int daysSinceKeyUsed = 365;
 
+        // Most recent sign of life: password use, key use, or the creation of a credential not used yet.
+        Integer lastActivity = user.passwordLastUsed() != null ? daysSince(user.passwordLastUsed()) : null;
         for (AccessKeyMetadata key : keys) {
             if ("Active".equals(key.statusAsString())) {
                 GetAccessKeyLastUsedResponse lastUsed = iam.getAccessKeyLastUsed((GetAccessKeyLastUsedRequest) GetAccessKeyLastUsedRequest.builder().accessKeyId(key.accessKeyId()).build());
-                if (lastUsed.accessKeyLastUsed().lastUsedDate() != null) {
-                    int days = (int) Duration.between(lastUsed.accessKeyLastUsed().lastUsedDate(), Instant.now()).toDays();
-                    daysSinceKeyUsed = Math.min(daysSinceKeyUsed, days);
+                Instant reference = lastUsed.accessKeyLastUsed().lastUsedDate() != null
+                        ? lastUsed.accessKeyLastUsed().lastUsedDate() : key.createDate();
+                if (reference != null) {
+                    int days = daysSince(reference);
+                    lastActivity = lastActivity == null ? days : Math.min(lastActivity, days);
                 }
             }
         }
+        if (lastActivity == null) {
+            lastActivity = user.createDate() != null ? daysSince(user.createDate()) : 365;
+        }
 
-        int effectiveDays = Math.min(daysSinceLogin, daysSinceKeyUsed);
-        String recommendation = engine.getIamUserRecommendation(mfaEnabled, effectiveDays);
-        String description = String.format("MFA: %s / Keys: %d / Last active: %dd ago", mfaEnabled ? "enabled" : "disabled", activeKeys, effectiveDays);
+        int effectiveDays = lastActivity;
+        boolean consoleAccess = user.passwordLastUsed() != null
+                || (!mfaEnabled && hasConsolePassword(iam, user.userName()));
+        String recommendation = engine.getIamUserRecommendation(mfaEnabled, consoleAccess, effectiveDays);
+        String mfaInfo = mfaEnabled ? "enabled" : consoleAccess ? "disabled" : "n/a (no console access)";
+        String description = String.format("MFA: %s / Keys: %d / Last active: %dd ago", mfaInfo, activeKeys, effectiveDays);
         var dto = new ResourceDto();
         dto.setRegion("global");
         dto.setResourceType("IAM User");
         dto.setResourceId(user.userId());
         dto.setResourceName(user.userName());
         dto.setInstanceType(description);
-        dto.setState(mfaEnabled ? "secured" : "review");
+        dto.setState(mfaEnabled || !consoleAccess ? "secured" : "review");
         dto.setMonthlyCostUsd(0.0);
         dto.setRecommendation(recommendation);
         if (user.createDate() != null) {
@@ -146,10 +156,29 @@ public class IamScanner implements ResourceScanner {
      * <p>Checks days since role was last used. Roles unused for over 90 days are
      * flagged as "unused".</p>
      */
+    private static int daysSince(Instant instant) {
+        return (int) Duration.between(instant, Instant.now()).toDays();
+    }
+
+    /** Unknown (for example access denied) counts as console access, so MFA is still checked. */
+    private boolean hasConsolePassword(IamClient iam, String userName) {
+        try {
+            iam.getLoginProfile(GetLoginProfileRequest.builder().userName(userName).build());
+            return true;
+        } catch (NoSuchEntityException e) {
+            return false;
+        } catch (Exception e) {
+            log.debug("Cannot read login profile for {}: {}", userName, e.getMessage());
+            return true;
+        }
+    }
+
     private ResourceDto buildRoleDto(Role role) {
         int daysSinceUsed = 365;
         if (role.roleLastUsed() != null && role.roleLastUsed().lastUsedDate() != null) {
-            daysSinceUsed = (int) Duration.between(role.roleLastUsed().lastUsedDate(), Instant.now()).toDays();
+            daysSinceUsed = daysSince(role.roleLastUsed().lastUsedDate());
+        } else if (role.createDate() != null) {
+            daysSinceUsed = daysSince(role.createDate());
         }
 
         String recommendation = engine.getIamRoleRecommendation(daysSinceUsed);

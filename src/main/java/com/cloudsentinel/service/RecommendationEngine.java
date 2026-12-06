@@ -416,10 +416,15 @@ public class RecommendationEngine {
      * @return the recommendation string
      */
     public String getIamUserRecommendation(boolean mfaEnabled, int daysSinceLastLogin) {
+        return getIamUserRecommendation(mfaEnabled, true, daysSinceLastLogin);
+    }
+
+    /** MFA is only expected of users who can sign in to the console. */
+    public String getIamUserRecommendation(boolean mfaEnabled, boolean consoleAccess, int daysSinceLastLogin) {
         if (daysSinceLastLogin > INACTIVITY_DAYS) {
             return "Unused - Inactive > 90 Days";
         }
-        if (!mfaEnabled) {
+        if (consoleAccess && !mfaEnabled) {
             return "Enable MFA - User Lacks Multi-Factor Authentication";
         }
         return "Active";
@@ -447,14 +452,14 @@ public class RecommendationEngine {
      * @param keyState        the key state (e.g., "Enabled", "Disabled", "PendingDeletion")
      * @return the recommendation string
      */
-    public String getKmsRecommendation(boolean rotationEnabled, String keyState) {
+    public String getKmsRecommendation(Boolean rotationEnabled, String keyState) {
         if ("PendingDeletion".equalsIgnoreCase(keyState)) {
             return "Stale - Key Pending Deletion";
         }
         if (!"Enabled".equalsIgnoreCase(keyState)) {
             return "Stale - Key " + keyState;
         }
-        if (!rotationEnabled) {
+        if (Boolean.FALSE.equals(rotationEnabled)) {
             return "Rotate Key - Auto-Rotation Disabled";
         }
         return "Active";
@@ -497,6 +502,17 @@ public class RecommendationEngine {
      * @param isLogging {@code true} if the trail is actively recording API calls
      * @return the recommendation string
      */
+    /**
+     * Account-level trail coverage. Returns {@code null} when a logging multi-region trail exists.
+     *
+     * @param trailCount trails found, or a negative value when the full list could not be read
+     */
+    public String getCloudTrailCoverageRecommendation(int trailCount, boolean multiRegionLogging) {
+        if (multiRegionLogging) return null;
+        if (trailCount == 0) return "Missing - No CloudTrail Trail Configured";
+        return "Enable Multi-Region Trail - No Logging Trail Covers All Regions";
+    }
+
     public String getCloudTrailRecommendation(boolean isLogging) {
         if (!isLogging) {
             return "Enable Logging - CloudTrail Not Recording";
