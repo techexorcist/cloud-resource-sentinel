@@ -81,6 +81,13 @@ public class ResourceAnalyzer {
     private static final Logger log = LoggerFactory.getLogger(ResourceAnalyzer.class);
     private static final int MAX_REPORTED_ERRORS = 100;
 
+    /** How long one scanner may run in one region before it is counted as timed out. */
+    private java.time.Duration scanTimeout = java.time.Duration.ofSeconds(60);
+
+    void setScanTimeout(java.time.Duration scanTimeout) {
+        this.scanTimeout = scanTimeout;
+    }
+
     private final AwsRegionService regionService;
     private final ReservationDetector reservationDetector;
     private final ResourceCorrelationEngine correlationEngine;
@@ -303,12 +310,16 @@ public class ResourceAnalyzer {
             }
 
             try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-                record ScanTask(Future<?> future, ScanUnit unit) {}
+                // "settled" is claimed once per task, by the task itself or by the timeout below,
+                // so a task that finishes after timing out is not counted a second time.
+                record ScanTask(Future<?> future, ScanUnit unit, AtomicBoolean settled) {}
                 List<ScanTask> tasks = new ArrayList<>();
 
                 for (ScanUnit unit : pending) {
+                    AtomicBoolean settled = new AtomicBoolean(false);
                     Future<?> scanFuture = executor.submit(() -> {
                         if (cancelled.get() || credentialFailure.get()) return;
+                        boolean claimed = false;
                         try {
                             ScanFailures.begin();
                             List<ResourceDto> scanned;
@@ -318,6 +329,8 @@ public class ResourceAnalyzer {
                             } finally {
                                 reported = ScanFailures.end();
                             }
+                            if (!settled.compareAndSet(false, true)) return;
+                            claimed = true;
                             FindingType ft = unit.scanner().findingType();
                             scanned.forEach(r -> {
                                 r.setFindingType(ft);
@@ -337,6 +350,7 @@ public class ResourceAnalyzer {
                                 failedThisRound.add(unit);
                             }
                         } catch (Exception e) {
+                            if (!claimed && !settled.compareAndSet(false, true)) return;
                             failureCount.incrementAndGet();
                             String classified = classifyError(unit.scanner(), e);
                             if (classified.startsWith("CREDENTIAL_ERROR:")) credentialFailure.set(true);
@@ -345,19 +359,22 @@ public class ResourceAnalyzer {
                             log.warn("Scanner {} failed in {} (attempt {}): {}", unit.scannerName(), unit.region(), currentAttempt, e.getMessage());
                         }
                     });
-                    tasks.add(new ScanTask(scanFuture, unit));
+                    tasks.add(new ScanTask(scanFuture, unit, settled));
                 }
 
                 for (ScanTask task : tasks) {
                     try {
-                        task.future().get(60, TimeUnit.SECONDS);
+                        task.future().get(scanTimeout.toMillis(), TimeUnit.MILLISECONDS);
                     } catch (TimeoutException e) {
-                        task.future().cancel(true);
-                        failureCount.incrementAndGet();
-                        String key = task.unit().scannerName() + "|" + task.unit().region();
-                        failReasons.put(key, "TIMEOUT: " + task.unit().scannerName() + " in " + task.unit().region() + " — timed out after 60s");
-                        failedThisRound.add(task.unit());
-                        log.warn("Scanner {} timed out in {} after 60s (attempt {})", task.unit().scannerName(), task.unit().region(), currentAttempt);
+                        if (task.settled().compareAndSet(false, true)) {
+                            task.future().cancel(true);
+                            String timeout = "timed out after " + scanTimeout.toSeconds() + "s";
+                            failureCount.incrementAndGet();
+                            String key = task.unit().scannerName() + "|" + task.unit().region();
+                            failReasons.put(key, "TIMEOUT: " + task.unit().scannerName() + " in " + task.unit().region() + " — " + timeout);
+                            failedThisRound.add(task.unit());
+                            log.warn("Scanner {} {} in {} (attempt {})", task.unit().scannerName(), timeout, task.unit().region(), currentAttempt);
+                        }
                     } catch (Exception e) {
                         log.warn("Scanner task execution failed", e);
                     }
