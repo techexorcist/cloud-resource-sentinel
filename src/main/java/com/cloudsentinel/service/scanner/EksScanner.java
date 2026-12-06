@@ -84,6 +84,7 @@ public class EksScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("EKS scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

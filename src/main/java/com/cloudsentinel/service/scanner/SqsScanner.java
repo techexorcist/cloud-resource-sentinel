@@ -68,6 +68,7 @@ public class SqsScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("SQS scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

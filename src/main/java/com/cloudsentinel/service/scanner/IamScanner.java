@@ -92,6 +92,7 @@ public class IamScanner implements ResourceScanner {
             });
         } catch (Exception e) {
             log.error("IAM scan failed: {}", e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

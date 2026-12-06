@@ -142,6 +142,7 @@ public class ShieldScanner implements ResourceScanner {
             // Shield Advanced not enabled — normal, nothing to report
         } catch (Exception e) {
             log.error("Shield scan failed: {}", e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

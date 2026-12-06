@@ -71,6 +71,7 @@ public class CloudWatchScanner implements ResourceScanner {
             });
         } catch (Exception e) {
             log.error("CloudWatch alarm scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         try (var logs = ReadOnlyAwsClientFactory.build(CloudWatchLogsClient.builder(), creds, Region.of(region))) {
@@ -83,6 +84,7 @@ public class CloudWatchScanner implements ResourceScanner {
             });
         } catch (Exception e) {
             log.error("CloudWatch Logs scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

@@ -64,6 +64,7 @@ public class ElastiCacheScanner implements ResourceScanner {
             });
         } catch (Exception e) {
             log.error("ElastiCache scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

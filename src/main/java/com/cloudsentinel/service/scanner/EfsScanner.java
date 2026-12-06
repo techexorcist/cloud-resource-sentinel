@@ -60,6 +60,7 @@ public class EfsScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("EFS scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

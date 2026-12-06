@@ -65,6 +65,7 @@ public class AthenaScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("Athena scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

@@ -65,6 +65,7 @@ public class Route53Scanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("Route 53 scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

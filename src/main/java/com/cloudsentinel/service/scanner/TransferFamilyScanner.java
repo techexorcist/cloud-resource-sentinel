@@ -60,6 +60,7 @@ public class TransferFamilyScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("Transfer Family scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

@@ -76,6 +76,7 @@ public class SecretsManagerScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("Secrets Manager scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

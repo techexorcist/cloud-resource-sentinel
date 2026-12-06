@@ -28,6 +28,7 @@ import com.cloudsentinel.dto.FindingType;
 import com.cloudsentinel.dto.ResourceDto;
 import com.cloudsentinel.dto.Severity;
 import com.cloudsentinel.service.scanner.ResourceScanner;
+import com.cloudsentinel.service.scanner.ScanFailures;
 import com.cloudsentinel.service.scanner.ResourceScanner.ScanCategory;
 
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -78,6 +79,7 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 public class ResourceAnalyzer {
 
     private static final Logger log = LoggerFactory.getLogger(ResourceAnalyzer.class);
+    private static final int MAX_REPORTED_ERRORS = 100;
 
     private final AwsRegionService regionService;
     private final ReservationDetector reservationDetector;
@@ -287,6 +289,7 @@ public class ResourceAnalyzer {
             List<ScanUnit> failedThisRound = Collections.synchronizedList(new ArrayList<>());
             // Track failure reasons per unit for this round
             Map<String, String> failReasons = new java.util.concurrent.ConcurrentHashMap<>();
+            Set<String> noRetry = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
             if (attempt > 1) {
                 log.info("Retry attempt {}/{} for {} failed scanner tasks", attempt, maxRetries, pending.size());
@@ -307,14 +310,32 @@ public class ResourceAnalyzer {
                     Future<?> scanFuture = executor.submit(() -> {
                         if (cancelled.get() || credentialFailure.get()) return;
                         try {
-                            List<ResourceDto> scanned = unit.scanner().scan(creds, unit.region());
+                            ScanFailures.begin();
+                            List<ResourceDto> scanned;
+                            List<Exception> reported;
+                            try {
+                                scanned = unit.scanner().scan(creds, unit.region());
+                            } finally {
+                                reported = ScanFailures.end();
+                            }
                             FindingType ft = unit.scanner().findingType();
                             scanned.forEach(r -> {
                                 r.setFindingType(ft);
                                 r.setSeverity(classifySeverity(r));
                             });
                             allResources.addAll(scanned);
-                            successCount.incrementAndGet();
+                            String reason = reported.isEmpty() ? null
+                                    : classifyReportedFailure(unit.scannerName(), unit.region(), reported.getFirst());
+                            if (reason == null) {
+                                successCount.incrementAndGet();
+                            } else {
+                                String key = unit.scannerName() + "|" + unit.region();
+                                failureCount.incrementAndGet();
+                                if (reason.startsWith("CREDENTIAL_ERROR:")) credentialFailure.set(true);
+                                failReasons.put(key, reason);
+                                if (!isTransient(reason)) noRetry.add(key);
+                                failedThisRound.add(unit);
+                            }
                         } catch (Exception e) {
                             failureCount.incrementAndGet();
                             String classified = classifyError(unit.scanner(), e);
@@ -359,10 +380,14 @@ public class ResourceAnalyzer {
                 if (reason.startsWith("CREDENTIAL_ERROR:") || reason.startsWith("ACCESS_DENIED:")) {
                     // Permanent failure — record immediately, don't retry
                     errors.add(reason);
-                } else if (reason.startsWith("TIMEOUT:") || reason.contains("throttl") || reason.contains("Rate exceeded")
-                        || reason.contains("TooManyRequests") || reason.contains("ServiceUnavailable")) {
-                    // Transient failure — retry
-                    retryable.add(unit);
+                } else if (isTransient(reason)) {
+                    if (attempt < maxRetries) {
+                        retryable.add(unit);
+                    } else {
+                        errors.add(reason + " (failed after " + maxRetries + " attempts)");
+                    }
+                } else if (noRetry.contains(key)) {
+                    errors.add(reason);
                 } else if (attempt < maxRetries) {
                     // Unknown error — retry once more, then give up
                     retryable.add(unit);
@@ -439,7 +464,13 @@ public class ResourceAnalyzer {
         response.setScannerFailureCount(failureCount.get());
 
         if (!errors.isEmpty()) {
-            response.setScannerErrors(new ArrayList<>(errors));
+            List<String> shown = new ArrayList<>(errors);
+            if (shown.size() > MAX_REPORTED_ERRORS) {
+                int hidden = shown.size() - MAX_REPORTED_ERRORS;
+                shown = new ArrayList<>(shown.subList(0, MAX_REPORTED_ERRORS));
+                shown.add(hidden + " more scanner errors not shown (see application log)");
+            }
+            response.setScannerErrors(shown);
             String credError = detectCredentialError(errors);
             if (credError != null) {
                 response.setCredentialError(credError);
@@ -756,8 +787,48 @@ public class ResourceAnalyzer {
      * @param t the throwable to inspect
      * @return the root cause message, or the root cause class simple name if the message is null
      */
-    private String getRootMessage(Throwable t) {
+    private static String getRootMessage(Throwable t) {
         while (t.getCause() != null) t = t.getCause();
         return t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+    }
+
+    static boolean isTransient(String reason) {
+        String lower = reason.toLowerCase(java.util.Locale.ROOT);
+        return reason.startsWith("TIMEOUT:") || lower.contains("throttl") || lower.contains("rate exceeded")
+                || lower.contains("toomanyrequests") || lower.contains("requestlimitexceeded")
+                || lower.contains("serviceunavailable");
+    }
+
+    /**
+     * Classifies a failure a scanner caught and reported via {@link ScanFailures}.
+     * Returns {@code null} when the service or region is simply not usable by this account,
+     * which is not a scan failure.
+     */
+    static String classifyReportedFailure(String scannerName, String region, Exception e) {
+        String msg = getRootMessage(e);
+        String lower = msg.toLowerCase(java.util.Locale.ROOT);
+        String where = scannerName + " in " + region + " — ";
+
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.UnknownHostException) return null;
+        }
+        if (lower.contains("optinrequired") || lower.contains("not supported in this region")
+                || lower.contains("not available in this region")) {
+            return null;
+        }
+        if (lower.contains("expired") || lower.contains("invalidgrant")) {
+            return "CREDENTIAL_ERROR: " + msg;
+        }
+        // Credentials passed the pre-flight check, so a token rejected by one region means
+        // that region is not enabled for the account.
+        if (lower.contains("security token") || lower.contains("authfailure")
+                || lower.contains("unrecognizedclient") || lower.contains("invalidclienttokenid")) {
+            return null;
+        }
+        if (lower.contains("accessdenied") || lower.contains("access denied")
+                || lower.contains("not authorized") || lower.contains("unauthorized")) {
+            return "ACCESS_DENIED: " + where + msg;
+        }
+        return where + msg;
     }
 }

@@ -70,6 +70,7 @@ public class WafScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("WAF scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

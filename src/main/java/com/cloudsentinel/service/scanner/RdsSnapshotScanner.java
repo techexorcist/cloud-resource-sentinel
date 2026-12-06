@@ -61,6 +61,7 @@ public class RdsSnapshotScanner implements ResourceScanner {
             });
         } catch (Exception e) {
             log.error("RDS Snapshot scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

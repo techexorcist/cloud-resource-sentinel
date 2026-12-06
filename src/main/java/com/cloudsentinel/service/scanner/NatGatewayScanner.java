@@ -74,6 +74,7 @@ public class NatGatewayScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("NAT Gateway scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

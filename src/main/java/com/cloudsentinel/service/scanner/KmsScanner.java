@@ -77,6 +77,7 @@ public class KmsScanner implements ResourceScanner {
             });
         } catch (Exception e) {
             log.error("KMS scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

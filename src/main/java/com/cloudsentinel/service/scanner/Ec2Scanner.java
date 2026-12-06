@@ -72,6 +72,7 @@ public class Ec2Scanner implements ResourceScanner {
                     });
         } catch (Exception e) {
             log.error("EC2 scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

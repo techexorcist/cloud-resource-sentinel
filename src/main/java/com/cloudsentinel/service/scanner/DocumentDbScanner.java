@@ -67,6 +67,7 @@ public class DocumentDbScanner implements ResourceScanner {
             });
         } catch (Exception e) {
             log.error("DocumentDB scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

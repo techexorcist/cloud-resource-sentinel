@@ -67,6 +67,7 @@ public class NeptuneScanner implements ResourceScanner {
             });
         } catch (Exception e) {
             log.error("Neptune scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

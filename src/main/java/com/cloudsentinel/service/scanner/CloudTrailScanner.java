@@ -85,6 +85,7 @@ public class CloudTrailScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("CloudTrail scan failed: {}", e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

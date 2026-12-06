@@ -1127,7 +1127,7 @@ function populateDashboard(data) {
     if (!data) return;
     if (data.credential_error) {
         showCredentialError(data.credential_error);
-    } else if (data.scanner_failure_count > 0 && data.total_resources === 0) {
+    } else if (data.scanner_failure_count > 0 && !data.scanner_success_count && data.total_resources === 0) {
         showCredentialError('Scan completed but all ' + data.scanner_failure_count +
             ' scanner tasks failed. This usually means AWS credentials have expired. ' +
             'Run "aws sso login" to refresh.');

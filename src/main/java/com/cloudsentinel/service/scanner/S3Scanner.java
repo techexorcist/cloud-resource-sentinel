@@ -78,6 +78,7 @@ public class S3Scanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("S3 scan failed: {}", e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

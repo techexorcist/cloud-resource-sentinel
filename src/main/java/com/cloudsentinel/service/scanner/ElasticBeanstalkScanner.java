@@ -62,6 +62,7 @@ public class ElasticBeanstalkScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("Elastic Beanstalk scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

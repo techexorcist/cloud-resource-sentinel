@@ -65,6 +65,7 @@ public class EbsSnapshotScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("EBS Snapshot scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

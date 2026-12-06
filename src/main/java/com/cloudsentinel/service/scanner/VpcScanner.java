@@ -89,6 +89,7 @@ public class VpcScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("VPC scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

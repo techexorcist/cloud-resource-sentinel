@@ -78,6 +78,7 @@ public class ParameterStoreScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("Parameter Store scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

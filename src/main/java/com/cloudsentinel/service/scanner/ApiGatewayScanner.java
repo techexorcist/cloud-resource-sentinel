@@ -70,6 +70,7 @@ public class ApiGatewayScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("API Gateway scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

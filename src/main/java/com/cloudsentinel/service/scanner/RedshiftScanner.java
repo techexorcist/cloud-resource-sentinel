@@ -89,6 +89,7 @@ public class RedshiftScanner implements ResourceScanner {
             });
         } catch (Exception e) {
             log.error("Redshift scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

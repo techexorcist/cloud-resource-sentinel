@@ -60,6 +60,7 @@ public class EbsScanner implements ResourceScanner {
             });
         } catch (Exception e) {
             log.error("EBS scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

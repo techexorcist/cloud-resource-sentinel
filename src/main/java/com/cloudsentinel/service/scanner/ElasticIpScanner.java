@@ -60,6 +60,7 @@ public class ElasticIpScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("Elastic IP scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

@@ -61,6 +61,7 @@ public class EcrScanner implements ResourceScanner {
             }
         } catch (Exception e) {
             log.error("ECR scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;

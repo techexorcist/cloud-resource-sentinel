@@ -67,6 +67,7 @@ public class LightsailScanner implements ResourceScanner {
                 });
             } catch (Exception e) {
                 log.warn("Lightsail instances scan failed in region {}: {}", region, e.getMessage());
+                ScanFailures.record(e);
             }
 
             // Scan relational databases
@@ -80,9 +81,11 @@ public class LightsailScanner implements ResourceScanner {
                 });
             } catch (Exception e) {
                 log.warn("Lightsail databases scan failed in region {}: {}", region, e.getMessage());
+                ScanFailures.record(e);
             }
         } catch (Exception e) {
             log.error("Lightsail scan failed in region {}: {}", region, e.getMessage());
+            ScanFailures.record(e);
         }
 
         return results;
