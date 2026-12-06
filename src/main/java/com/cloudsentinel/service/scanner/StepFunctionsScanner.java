@@ -121,7 +121,7 @@ public class StepFunctionsScanner implements ResourceScanner {
             return response.datapoints().stream().mapToDouble(Datapoint::sum).sum();
         } catch (Exception e) {
             log.debug("CloudWatch ExecutionsStarted query failed for Step Function {}: {}", stateMachineArn, e.getMessage());
-            return 0.0;
+            return Double.NaN;
         }
     }
 }

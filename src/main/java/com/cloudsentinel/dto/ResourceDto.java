@@ -231,7 +231,7 @@ public class ResourceDto {
      * @param monthlyCostUsd the monthly cost in USD to set; negative values are clamped to 0.0
      */
     public void setMonthlyCostUsd(double monthlyCostUsd) {
-        this.monthlyCostUsd = Math.max(0.0, monthlyCostUsd);
+        this.monthlyCostUsd = Double.isNaN(monthlyCostUsd) ? 0.0 : Math.max(0.0, monthlyCostUsd);
     }
 
     /**
@@ -249,7 +249,7 @@ public class ResourceDto {
      * @param cpuUtilizationAvg the average CPU utilization to set (0.0-100.0)
      */
     public void setCpuUtilizationAvg(double cpuUtilizationAvg) {
-        this.cpuUtilizationAvg = cpuUtilizationAvg;
+        this.cpuUtilizationAvg = Double.isNaN(cpuUtilizationAvg) ? 0.0 : cpuUtilizationAvg;
     }
 
     /**

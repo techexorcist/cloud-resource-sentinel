@@ -90,6 +90,8 @@ public class LambdaScanner implements ResourceScanner {
         double avgDurationMs = getMetricAverage(cw, functionName, "Duration", Statistic.AVERAGE);
         String lastInvoked = getLastInvokedDate(cw, functionName);
         String recommendation = engine.getLambdaRecommendation(invocationsPerDay, errorsPerDay);
+        if (Double.isNaN(invocationsPerDay)) invocationsPerDay = 0.0;
+        if (Double.isNaN(avgDurationMs)) avgDurationMs = 0.0;
         long monthlyInvocations = (long) (invocationsPerDay * 30.0);
         double cost = pricingService.getLambdaPrice(monthlyInvocations, (long) avgDurationMs, memoryMb, region);
         String runtimeStr = fn.runtime() != null ? fn.runtimeAsString() : "unknown";
@@ -133,7 +135,7 @@ public class LambdaScanner implements ResourceScanner {
             return stat == Statistic.AVERAGE ? response.datapoints().stream().mapToDouble(Datapoint::average).average().orElse(0.0) : response.datapoints().stream().mapToDouble(Datapoint::sum).average().orElse(0.0);
         } catch (Exception e) {
             log.debug("CloudWatch {} query failed for Lambda {}: {}", metricName, functionName, e.getMessage());
-            return 0.0;
+            return Double.NaN;
         }
     }
 }

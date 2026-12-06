@@ -88,6 +88,7 @@ public class SnsScanner implements ResourceScanner {
         int subscriptionCount = Integer.parseInt((String) attrs.getOrDefault("SubscriptionsConfirmed", "0"));
         double publishesPerDay = this.getMetricAverage(cw, topicName, "NumberOfMessagesPublished");
         String recommendation = this.engine.getSnsRecommendation(subscriptionCount, publishesPerDay);
+        if (Double.isNaN(publishesPerDay)) publishesPerDay = 0.0;
         long estimatedMonthlyPublishes = (long) (publishesPerDay * 30.0);
         double cost = this.pricingService.getSnsPrice(estimatedMonthlyPublishes, region);
         String description = String.format("Subs: %d / Publishes/day: %.0f", subscriptionCount, publishesPerDay);
@@ -111,7 +112,7 @@ public class SnsScanner implements ResourceScanner {
             return response.datapoints().stream().mapToDouble(Datapoint::sum).average().orElse(0.0);
         } catch (Exception e) {
             log.debug("CloudWatch {} query failed for SNS {}: {}", metricName, topicName, e.getMessage());
-            return 0.0;
+            return Double.NaN;
         }
     }
 }

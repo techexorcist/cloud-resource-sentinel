@@ -117,7 +117,7 @@ public class KinesisScanner implements ResourceScanner {
             return response.datapoints().stream().mapToDouble(Datapoint::sum).sum();
         } catch (Exception e) {
             log.debug("CloudWatch IncomingRecords query failed for Kinesis stream {}: {}", streamName, e.getMessage());
-            return 0.0;
+            return Double.NaN;
         }
     }
 }

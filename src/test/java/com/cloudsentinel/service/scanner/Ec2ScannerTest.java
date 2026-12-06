@@ -72,13 +72,12 @@ class Ec2ScannerTest {
             var reservation = Reservation.builder().instances(instance).build();
             when(paginator.reservations()).thenReturn(() -> List.of(reservation).iterator());
 
-            // CloudWatch returns empty for stopped instance
-            when(mockCw.getMetricStatistics(any(GetMetricStatisticsRequest.class)))
-                    .thenReturn(GetMetricStatisticsResponse.builder().datapoints(List.of()).build());
-
             var scanner = new Ec2Scanner(pricingService, engine);
             List<ResourceDto> results = scanner.scan(null, "us-east-1");
 
+            // A stopped instance has no CPU to measure.
+            org.mockito.Mockito.verify(mockCw, org.mockito.Mockito.never())
+                    .getMetricStatistics(any(GetMetricStatisticsRequest.class));
             assertEquals(1, results.size());
             ResourceDto dto = results.getFirst();
             assertEquals("EC2", dto.getResourceType());

@@ -130,7 +130,7 @@ public class DynamoDbScanner implements ResourceScanner {
             return response.datapoints().isEmpty() ? 0.0 : response.datapoints().stream().mapToDouble(Datapoint::sum).average().orElse(0.0);
         } catch (Exception e) {
             log.debug("CloudWatch {} query failed for {}: {}", metricName, tableName, e.getMessage());
-            return 0.0;
+            return Double.NaN;
         }
     }
 }

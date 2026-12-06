@@ -112,7 +112,7 @@ public class ApiGatewayScanner implements ResourceScanner {
             return response.datapoints().stream().mapToDouble(Datapoint::sum).sum();
         } catch (Exception e) {
             log.debug("CloudWatch Count query failed for API Gateway {}: {}", apiId, e.getMessage());
-            return 0.0;
+            return Double.NaN;
         }
     }
 }

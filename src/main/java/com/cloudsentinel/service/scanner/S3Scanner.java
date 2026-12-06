@@ -105,12 +105,16 @@ public class S3Scanner implements ResourceScanner {
     private ResourceDto buildDto(Bucket bucket, CloudWatchClient cw, String bucketRegion) {
         String bucketName = bucket.name();
         long objectCount = getNumberOfObjects(cw, bucketName);
+        boolean metricsMissing = objectCount < 0;
+        if (metricsMissing) objectCount = 0;
         double sizeBytes = objectCount > 0 ? getBucketSizeBytes(cw, bucketName) : 0.0;
         double sizeGb = sizeBytes / 1_073_741_824.0;
         double pricePerGb = pricingService.getS3PricePerGb(bucketRegion);
         double cost = Math.round(sizeGb * pricePerGb * 100.0) / 100.0;
-        boolean recentAccess = hasRecentAccess(cw, bucketName);
-        String recommendation = engine.getS3Recommendation(objectCount, recentAccess);
+        Boolean recentAccess = metricsMissing ? null : hasRecentAccess(cw, bucketName);
+        String recommendation = recentAccess == null
+                ? RecommendationEngine.METRICS_UNAVAILABLE
+                : engine.getS3Recommendation(objectCount, recentAccess);
 
         var dto = new ResourceDto();
         dto.setRegion(bucketRegion);
@@ -140,11 +144,11 @@ public class S3Scanner implements ResourceScanner {
             return response.datapoints().stream().mapToLong(dp -> dp.average().longValue()).max().orElse(0L);
         } catch (Exception e) {
             log.debug("CloudWatch NumberOfObjects query failed for {}: {}", bucketName, e.getMessage());
-            return 0L;
+            return -1L;
         }
     }
 
-    private boolean hasRecentAccess(CloudWatchClient cw, String bucketName) {
+    private Boolean hasRecentAccess(CloudWatchClient cw, String bucketName) {
         try {
             Instant end = Instant.now();
             Instant start = end.minus(30, ChronoUnit.DAYS);
@@ -163,7 +167,7 @@ public class S3Scanner implements ResourceScanner {
             return totalRequests > 0.0;
         } catch (Exception e) {
             log.debug("CloudWatch request metrics query failed for {}: {}", bucketName, e.getMessage());
-            return false;
+            return null;
         }
     }
 

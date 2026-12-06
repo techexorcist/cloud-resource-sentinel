@@ -103,7 +103,7 @@ public class RedshiftScanner implements ResourceScanner {
             return response.datapoints().stream().mapToDouble(Datapoint::average).average().orElse(0.0);
         } catch (Exception e) {
             log.debug("CloudWatch CPU query failed for Redshift {}: {}", clusterId, e.getMessage());
-            return 0.0;
+            return Double.NaN;
         }
     }
 }

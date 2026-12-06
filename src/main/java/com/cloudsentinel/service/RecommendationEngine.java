@@ -72,6 +72,8 @@ public class RecommendationEngine {
 
     // ── Threshold constants ──────────────────────────────────────────
     /** CPU utilization below this percentage is considered idle. */
+    public static final String METRICS_UNAVAILABLE = "Review - Metrics Unavailable";
+
     public static final double IDLE_CPU_PERCENT = 5.0;
     /** CPU utilization below this percentage is low utilization. */
     public static final double LOW_CPU_PERCENT = 20.0;
@@ -118,6 +120,7 @@ public class RecommendationEngine {
         if ("stopped".equalsIgnoreCase(state) || "stopping".equalsIgnoreCase(state)) {
             return "Consider Terminating - Stopped";
         }
+        if (Double.isNaN(cpu)) return METRICS_UNAVAILABLE;
         if (cpu < IDLE_CPU_PERCENT) {
             return "Idle - Consider Downsizing or Terminating";
         }
@@ -185,6 +188,7 @@ public class RecommendationEngine {
      * @return the recommendation string
      */
     public String getNatGatewayRecommendation(double bytesOut) {
+        if (Double.isNaN(bytesOut)) return METRICS_UNAVAILABLE;
         if (bytesOut < NAT_IDLE_BYTES) {
             return "Idle - Low Traffic";
         }
@@ -233,6 +237,7 @@ public class RecommendationEngine {
      * @return the recommendation string
      */
     public String getDynamoDbRecommendation(double read, double write) {
+        if (Double.isNaN(read) || Double.isNaN(write)) return METRICS_UNAVAILABLE;
         if (read < 1 && write < 1) {
             return "Idle - No Read/Write Activity";
         }
@@ -256,6 +261,7 @@ public class RecommendationEngine {
      * @return the recommendation string
      */
     public String getSqsRecommendation(double messagesSentPerDay) {
+        if (Double.isNaN(messagesSentPerDay)) return METRICS_UNAVAILABLE;
         if (messagesSentPerDay < 1) {
             return "Idle - No Messages Sent";
         }
@@ -280,6 +286,7 @@ public class RecommendationEngine {
      * @return the recommendation string
      */
     public String getSnsRecommendation(int subscriptionCount, double publishesPerDay) {
+        if (Double.isNaN(publishesPerDay)) return METRICS_UNAVAILABLE;
         if (subscriptionCount == 0 && publishesPerDay < 1) {
             return "Idle - No Subscriptions or Publishes";
         }
@@ -305,6 +312,7 @@ public class RecommendationEngine {
      * @return the recommendation string
      */
     public String getLambdaRecommendation(double invocationsPerDay, double errorsPerDay) {
+        if (Double.isNaN(invocationsPerDay) || Double.isNaN(errorsPerDay)) return METRICS_UNAVAILABLE;
         if (invocationsPerDay < 1) {
             return "Idle - No Invocations";
         }
@@ -719,6 +727,7 @@ public class RecommendationEngine {
     // ══════════════════════════════════════════════════════════════════
 
     public String getApiGatewayRecommendation(double requestsPerDay) {
+        if (Double.isNaN(requestsPerDay)) return METRICS_UNAVAILABLE;
         if (requestsPerDay == 0) return "Idle - No Requests";
         if (requestsPerDay < 100) return "Low Utilization";
         return "Active";
@@ -771,6 +780,7 @@ public class RecommendationEngine {
 
     public String getKinesisRecommendation(String status, double incomingRecords) {
         if (!"ACTIVE".equals(status)) return "Review - Stream " + status;
+        if (Double.isNaN(incomingRecords)) return METRICS_UNAVAILABLE;
         if (incomingRecords == 0) return "Idle - No Incoming Records";
         return "Active";
     }
@@ -796,6 +806,7 @@ public class RecommendationEngine {
     }
 
     public String getStepFunctionsRecommendation(double executionsPerDay) {
+        if (Double.isNaN(executionsPerDay)) return METRICS_UNAVAILABLE;
         if (executionsPerDay == 0) return "Idle - No Executions";
         if (executionsPerDay < 10) return "Low Utilization";
         return "Active";

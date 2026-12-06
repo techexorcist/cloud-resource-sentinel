@@ -116,7 +116,7 @@ public class NatGatewayScanner implements ResourceScanner {
             return response.datapoints().stream().mapToDouble(Datapoint::sum).sum();
         } catch (Exception e) {
             log.debug("CloudWatch BytesOutToDestination query failed for {}: {}", natGwId, e.getMessage());
-            return 0.0;
+            return Double.NaN;
         }
     }
 }

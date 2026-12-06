@@ -87,6 +87,7 @@ public class SqsScanner implements ResourceScanner {
         String createdTimestamp = (String) attrs.get(QueueAttributeName.CREATED_TIMESTAMP);
         double messagesSentPerDay = this.getMetricAverage(cw, queueName, "NumberOfMessagesSent");
         String recommendation = this.engine.getSqsRecommendation(messagesSentPerDay);
+        if (Double.isNaN(messagesSentPerDay)) messagesSentPerDay = 0.0;
         long estimatedMonthlyMessages = (long) (messagesSentPerDay * 30.0);
         double cost = this.pricingService.getSqsPrice(estimatedMonthlyMessages, region);
         String description = String.format("Pending: %d / Sent/day: %.0f", approxMessages, messagesSentPerDay);
@@ -114,7 +115,7 @@ public class SqsScanner implements ResourceScanner {
             return response.datapoints().stream().mapToDouble(Datapoint::sum).average().orElse(0.0);
         } catch (Exception e) {
             log.debug("CloudWatch {} query failed for SQS {}: {}", metricName, queueName, e.getMessage());
-            return 0.0;
+            return Double.NaN;
         }
     }
 }

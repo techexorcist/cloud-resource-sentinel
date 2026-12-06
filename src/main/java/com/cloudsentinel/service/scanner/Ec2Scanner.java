@@ -94,9 +94,9 @@ public class Ec2Scanner implements ResourceScanner {
                 .findFirst()
                 .orElse(instanceId);
 
-        double cpu = getCpuUtilization(cw, "AWS/EC2", "InstanceId", instanceId);
         boolean notRunning = "stopped".equalsIgnoreCase(state) || "stopping".equalsIgnoreCase(state)
                 || "shutting-down".equalsIgnoreCase(state) || "terminated".equalsIgnoreCase(state);
+        double cpu = notRunning ? 0.0 : getCpuUtilization(cw, "AWS/EC2", "InstanceId", instanceId);
         double cost = notRunning ? 0.0 : pricingService.getEc2Price(instanceType, region);
         String recommendation = engine.getRecommendation(cpu, state);
 
@@ -144,7 +144,7 @@ public class Ec2Scanner implements ResourceScanner {
             return Math.round(avg * 100.0) / 100.0;
         } catch (Exception e) {
             log.debug("CloudWatch CPUUtilization query failed for {}/{}: {}", dimensionName, dimensionValue, e.getMessage());
-            return 0.0;
+            return Double.NaN;
         }
     }
 }
