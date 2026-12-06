@@ -49,7 +49,11 @@ public class PricingService {
     private static final double HOURS_PER_MONTH = 730.0;
     private static final ObjectMapper mapper = new ObjectMapper();
 
+    private static final long API_PAUSE_MILLIS = 10 * 60 * 1000L;
+
     private final FallbackPricing fallbackPricing;
+    private final ThreadLocal<Boolean> fallbackAfterFailure = new ThreadLocal<>();
+    private volatile long apiPausedUntil;
 
     /**
      * Constructs the pricing service with the given fallback pricing provider.
@@ -106,7 +110,7 @@ public class PricingService {
      * @param region       the AWS region code (e.g. {@code "us-east-1"})
      * @return the estimated monthly cost in USD, rounded to 2 decimal places
      */
-    @Cacheable("pricing")
+    @Cacheable(cacheNames = "pricing", unless = "#root.target.skipCache()")
     public double getEc2Price(String instanceType, String region) {
         try {
             String location = REGION_LOCATION.getOrDefault(region, "US East (N. Virginia)");
@@ -128,7 +132,7 @@ public class PricingService {
                 }
             }
         } catch (Exception e) {
-            log.warn("Pricing API failed for EC2 {}, using fallback: {}", instanceType, e.getMessage());
+            apiFailed("EC2", e);
         }
         return fallbackPricing.getEc2Price(instanceType, region);
     }
@@ -142,7 +146,7 @@ public class PricingService {
      * @param region        the AWS region code
      * @return the estimated monthly cost in USD, rounded to 2 decimal places
      */
-    @Cacheable("pricing")
+    @Cacheable(cacheNames = "pricing", unless = "#root.target.skipCache()")
     public double getRdsPrice(String instanceClass, String engine, String region) {
         try {
             String location = REGION_LOCATION.getOrDefault(region, "US East (N. Virginia)");
@@ -162,7 +166,7 @@ public class PricingService {
                 }
             }
         } catch (Exception e) {
-            log.warn("Pricing API failed for RDS {}, using fallback: {}", instanceClass, e.getMessage());
+            apiFailed("RDS", e);
         }
         return fallbackPricing.getRdsPrice(instanceClass, region);
     }
@@ -201,7 +205,7 @@ public class PricingService {
      * @param region     the AWS region code
      * @return the estimated monthly cost in USD, rounded to 2 decimal places
      */
-    @Cacheable("pricing")
+    @Cacheable(cacheNames = "pricing", unless = "#root.target.skipCache()")
     public double getEbsPrice(int sizeGb, String volumeType, String region) {
         try {
             String location = REGION_LOCATION.getOrDefault(region, "US East (N. Virginia)");
@@ -220,7 +224,7 @@ public class PricingService {
                 }
             }
         } catch (Exception e) {
-            log.warn("Pricing API failed for EBS {}, using fallback: {}", volumeType, e.getMessage());
+            apiFailed("EBS", e);
         }
         return fallbackPricing.getEbsPrice(sizeGb, volumeType, region);
     }
@@ -233,7 +237,7 @@ public class PricingService {
      * @param region the AWS region code
      * @return the estimated monthly cost in USD, rounded to 2 decimal places
      */
-    @Cacheable("pricing")
+    @Cacheable(cacheNames = "pricing", unless = "#root.target.skipCache()")
     public double getElbPrice(String type, String region) {
         try {
             String location = REGION_LOCATION.getOrDefault(region, "US East (N. Virginia)");
@@ -256,7 +260,7 @@ public class PricingService {
                 }
             }
         } catch (Exception e) {
-            log.warn("Pricing API failed for ELB {}, using fallback: {}", type, e.getMessage());
+            apiFailed("ELB", e);
         }
         return fallbackPricing.getElbPrice(type, region);
     }
@@ -269,7 +273,7 @@ public class PricingService {
      * @param region        the AWS region code
      * @return the estimated monthly cost in USD, rounded to 2 decimal places
      */
-    @Cacheable("pricing")
+    @Cacheable(cacheNames = "pricing", unless = "#root.target.skipCache()")
     public double getElastiCachePrice(String cacheNodeType, String region) {
         try {
             String location = REGION_LOCATION.getOrDefault(region, "US East (N. Virginia)");
@@ -288,7 +292,7 @@ public class PricingService {
                 }
             }
         } catch (Exception e) {
-            log.warn("Pricing API failed for ElastiCache {}, using fallback: {}", cacheNodeType, e.getMessage());
+            apiFailed("ElastiCache", e);
         }
         return fallbackPricing.getElastiCachePrice(cacheNodeType, region);
     }
@@ -301,7 +305,7 @@ public class PricingService {
      * @param region the AWS region code
      * @return the estimated monthly cost in USD, rounded to 2 decimal places
      */
-    @Cacheable("pricing")
+    @Cacheable(cacheNames = "pricing", unless = "#root.target.skipCache()")
     public double getNatGatewayPrice(String region) {
         try {
             String location = REGION_LOCATION.getOrDefault(region, "US East (N. Virginia)");
@@ -319,7 +323,7 @@ public class PricingService {
                 }
             }
         } catch (Exception e) {
-            log.warn("Pricing API failed for NAT Gateway, using fallback: {}", e.getMessage());
+            apiFailed("NAT Gateway", e);
         }
         return fallbackPricing.getNatGatewayPrice(region);
     }
@@ -331,7 +335,7 @@ public class PricingService {
      * @param region the AWS region code
      * @return the S3 Standard storage price per GB per month in USD
      */
-    @Cacheable("pricing")
+    @Cacheable(cacheNames = "pricing", unless = "#root.target.skipCache()")
     public double getS3PricePerGb(String region) {
         try {
             String location = REGION_LOCATION.getOrDefault(region, "US East (N. Virginia)");
@@ -350,7 +354,7 @@ public class PricingService {
                 }
             }
         } catch (Exception e) {
-            log.warn("Pricing API failed for S3, using fallback: {}", e.getMessage());
+            apiFailed("S3", e);
         }
         return fallbackPricing.getS3PricePerGb(region);
     }
@@ -364,7 +368,7 @@ public class PricingService {
      * @param region the AWS region code
      * @return the estimated monthly cost in USD, rounded to 2 decimal places
      */
-    @Cacheable("pricing")
+    @Cacheable(cacheNames = "pricing", unless = "#root.target.skipCache()")
     public double getDynamoDbPrice(long rcu, long wcu, String region) {
         try {
             String location = REGION_LOCATION.getOrDefault(region, "US East (N. Virginia)");
@@ -390,7 +394,7 @@ public class PricingService {
                 }
             }
         } catch (Exception e) {
-            log.warn("Pricing API failed for DynamoDB, using fallback: {}", e.getMessage());
+            apiFailed("DynamoDB", e);
         }
         return fallbackPricing.getDynamoDbProvisionedPrice(rcu, wcu, region);
     }
@@ -481,7 +485,7 @@ public class PricingService {
      * @param region    the AWS region code
      * @return the estimated monthly cost in USD, rounded to 2 decimal places
      */
-    @Cacheable("pricing")
+    @Cacheable(cacheNames = "pricing", unless = "#root.target.skipCache()")
     public double getRedshiftPrice(String nodeType, int nodeCount, String region) {
         try {
             String location = REGION_LOCATION.getOrDefault(region, "US East (N. Virginia)");
@@ -499,7 +503,7 @@ public class PricingService {
                 }
             }
         } catch (Exception e) {
-            log.warn("Pricing API failed for Redshift {}, using fallback: {}", nodeType, e.getMessage());
+            apiFailed("Redshift", e);
         }
         return fallbackPricing.getRedshiftPrice(nodeType, nodeCount, region);
     }
@@ -514,7 +518,7 @@ public class PricingService {
      * @param region        the AWS region code
      * @return the estimated monthly cost in USD, rounded to 2 decimal places
      */
-    @Cacheable("pricing")
+    @Cacheable(cacheNames = "pricing", unless = "#root.target.skipCache()")
     public double getAuroraPrice(String instanceClass, String engine, String region) {
         try {
             String location = REGION_LOCATION.getOrDefault(region, "US East (N. Virginia)");
@@ -534,7 +538,7 @@ public class PricingService {
                 }
             }
         } catch (Exception e) {
-            log.warn("Pricing API failed for Aurora {}, using fallback: {}", instanceClass, e.getMessage());
+            apiFailed("Aurora", e);
         }
         return fallbackPricing.getAuroraPrice(instanceClass, region);
     }
@@ -724,7 +728,32 @@ public class PricingService {
      * @return a new {@link PricingClient} instance with the read-only interceptor attached
      */
     private PricingClient buildClient() {
+        if (System.currentTimeMillis() < apiPausedUntil) {
+            throw new ApiPausedException();
+        }
         return ReadOnlyAwsClientFactory.build(PricingClient.builder(), Region.US_EAST_1);
+    }
+
+    /** Marks the current result as a failure fallback (not cached) and pauses API calls briefly. */
+    void apiFailed(String label, Exception e) {
+        fallbackAfterFailure.set(Boolean.TRUE);
+        if (e instanceof ApiPausedException) return;
+        apiPausedUntil = System.currentTimeMillis() + API_PAUSE_MILLIS;
+        log.warn("Pricing API failed for {}, using fallback prices for {}s: {}",
+                label, API_PAUSE_MILLIS / 1000, e.getMessage());
+    }
+
+    /** Cache condition: true when the value just computed came from a failed API call. */
+    public boolean skipCache() {
+        boolean skip = Boolean.TRUE.equals(fallbackAfterFailure.get());
+        fallbackAfterFailure.remove();
+        return skip;
+    }
+
+    private static final class ApiPausedException extends RuntimeException {
+        ApiPausedException() {
+            super("Pricing API paused after a recent failure", null, false, false);
+        }
     }
 
     /**

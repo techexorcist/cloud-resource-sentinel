@@ -2,7 +2,10 @@ package com.cloudsentinel.config;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
+import org.springframework.cache.interceptor.KeyGenerator;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -28,7 +31,7 @@ import java.util.concurrent.TimeUnit;
  * @see com.cloudsentinel.Application
  */
 @Configuration
-public class CacheConfig {
+public class CacheConfig implements CachingConfigurer {
 
     /**
      * The time-to-live for cached entries, in hours. Configured via the
@@ -51,11 +54,23 @@ public class CacheConfig {
      * @return a {@link CaffeineCacheManager} instance configured for pricing data caching
      */
     @Bean
+    @Override
     public CaffeineCacheManager cacheManager() {
         CaffeineCacheManager manager = new CaffeineCacheManager("pricing");
         manager.setCaffeine(Caffeine.newBuilder()
                 .expireAfterWrite(ttlHours, TimeUnit.HOURS)
                 .maximumSize(1000));
         return manager;
+    }
+
+    /** Keys include the method name so methods with the same arguments never share an entry. */
+    @Override
+    public KeyGenerator keyGenerator() {
+        return (target, method, params) -> {
+            Object[] elements = new Object[params.length + 1];
+            elements[0] = method.getName();
+            System.arraycopy(params, 0, elements, 1, params.length);
+            return new SimpleKey(elements);
+        };
     }
 }
