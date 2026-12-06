@@ -209,7 +209,7 @@ OLLAMA_HOST=http://localhost:11434 ./mvnw spring-boot:run
 ## Testing
 
 ```bash
-./mvnw test    # 402 tests
+./mvnw test    # 426 tests
 ```
 
 Tests cover:

@@ -265,7 +265,7 @@ Scanner -> PricingService (tries AWS Pricing API, @Cacheable 24hr)
 # Build
 ./mvnw clean package
 
-# Test (402 tests)
+# Test (426 tests)
 ./mvnw test
 
 # Run

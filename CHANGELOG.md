@@ -4,6 +4,26 @@ All notable changes to Cloud Resource Sentinel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+- The app and both Docker Compose ports now listen on `127.0.0.1` only. Set `SERVER_ADDRESS=0.0.0.0` (the Docker image does) to listen on all interfaces
+- A failed CloudWatch lookup now yields `Review - Metrics Unavailable` instead of an idle verdict (EC2, RDS, Aurora, Redshift, ElastiCache, OpenSearch, Lambda, SQS, SNS, DynamoDB, NAT Gateway, Kinesis, API Gateway, Step Functions, S3)
+- Scanner failures are reported to the analyzer: they count in `scanner_failure_count`, appear in `scanner_errors` (capped at 100), and throttling is retried
+- Read-only interceptor blocks AWS calls that carry no operation name
+- IAM policy needs `iam:GetLoginProfile` and `cloudtrail:ListTrails` for the new checks; without them the scanners fall back to the previous behaviour
+
+### Fixed
+- NAT Gateway and S3 pricing shared one cache entry per region, so one could be priced with the other's rate
+- Fallback prices returned after a Pricing API failure are no longer cached for 24 hours; the API is retried after 10 minutes
+- KMS: asymmetric, HMAC and imported-material keys are no longer flagged for disabled rotation
+- IAM: users without a console password are not asked for MFA; users and roles that were never used are aged from their creation date instead of 365 days
+- Secrets Manager: never-accessed secrets are aged from their creation date; the per-secret `DescribeSecret` call is gone
+- CloudTrail: trails homed in other regions are scanned, and an account with no logging multi-region trail (or no trail at all) gets a finding
+- RDS: stopped instances cost $0 for instance hours and Multi-AZ instances are priced as two
+- EC2 and RDS no longer query CloudWatch for stopped instances
+- Throttling errors were not recognised as retryable when capitalised
+
 ## [1.1.0] - 2026-05-26
 
 ### Fixed

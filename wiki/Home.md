@@ -26,7 +26,7 @@ Cloud Resource Sentinel scans AWS accounts to surface idle resources, security g
 - **AI providers:** Ollama (local, open-source) or AWS Bedrock (Claude) — swap by config, zero code change
 - **Infrastructure:** Docker Compose (ollama + backend)
 - **Coverage:** 50 resource scanners (39 cost/idle, 11 security/governance)
-- **Tests:** 402
+- **Tests:** 426
 
 ## Core principles
 

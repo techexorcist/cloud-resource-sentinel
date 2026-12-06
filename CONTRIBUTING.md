@@ -6,7 +6,7 @@
 # Prerequisites: Java 21, Maven, Docker (for Ollama)
 git clone https://github.com/techexorcist/cloud-resource-sentinel.git
 cd cloud-resource-sentinel
-./mvnw clean test          # Run all tests (402)
+./mvnw clean test          # Run all tests (426)
 ./mvnw spring-boot:run     # Start locally (port 8000)
 ```
 
